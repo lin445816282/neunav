@@ -824,11 +824,16 @@
                 resultEl.innerHTML = '<div style="text-align:center;color:#888;padding:12px 0">⏳ 抽取并下单中…</div>';
                 try {
                     const token = await getToken();
+                    // 今天（本地日期 YYYY-MM-DD），用于校验抽取数据是否对应当天
+                    const _now = new Date();
+                    const today = _now.getFullYear() + '-' + String(_now.getMonth() + 1).padStart(2, '0') + '-' + String(_now.getDate()).padStart(2, '0');
+                    const dateWarnings = [];
                     const sections = [];
                     if (selZodiac) {
                         const r = await fetch(NW_API + '/front/zodiacChip?token=' + encodeURIComponent(token));
                         if (!r.ok) throw new Error('肖汇抽取失败：' + r.status);
                         const d = await r.json();
+                        if (d.date && d.date !== today) dateWarnings.push('肖汇：' + d.date);
                         orderChips(d.chip_groups || [], '肖汇');
                         sections.push(renderZodiacHtml(d));
                     }
@@ -836,6 +841,7 @@
                         const r = await fetch(NW_API + '/front/sizuChip?token=' + encodeURIComponent(token));
                         if (!r.ok) throw new Error('四组抽取失败：' + r.status);
                         const d = await r.json();
+                        if (d.date && d.date !== today) dateWarnings.push('四组：' + d.date);
                         orderChips(d.chip_groups || [], '四组');
                         sections.push(renderSizuHtml(d));
                     }
@@ -843,6 +849,7 @@
                         const r = await fetch(NW_API + '/front/highExcessChip?token=' + encodeURIComponent(token));
                         if (!r.ok) throw new Error('高超额抽取失败：' + r.status);
                         const d = await r.json();
+                        if (d.date && d.date !== today) dateWarnings.push('高超额：' + d.date);
                         orderChips(d.chip_groups || [], '高超额');
                         sections.push(renderHighExcessHtml(d));
                     }
@@ -850,6 +857,7 @@
                         const r = await fetch(NW_API + '/front/jiuxiaoChip?token=' + encodeURIComponent(token));
                         if (!r.ok) throw new Error('九肖投票抽取失败：' + r.status);
                         const d = await r.json();
+                        if (d.date && d.date !== today) dateWarnings.push('九肖投票：' + d.date);
                         orderChips(d.chip_groups || [], '九肖投票');
                         sections.push(renderJiuxiaoHtml(d));
                     }
@@ -859,10 +867,19 @@
                         });
                         if (!r.ok) throw new Error('投票选号抽取失败：' + r.status);
                         const d = await r.json();
+                        if (d.today_date && d.today_date !== today) dateWarnings.push('投票选号：' + d.today_date);
                         if (!d.stopped) {
                             orderChips([{ nums: d.today_picked || [], amount: 5 }], '投票选号');
                         }
                         sections.push(renderVotePickHtml(d));
+                    }
+                    // 日期匹配校验：抽取数据不是当天 → 提醒
+                    if (dateWarnings.length) {
+                        const ok = confirm('⚠️ 日期不匹配提醒\n今天：' + today + '\n以下抽取数据不是当天：\n' + dateWarnings.join('\n') + '\n\n数据可能未更新到最新期，是否仍要继续下单？');
+                        if (!ok) {
+                            resultEl.innerHTML = '<div class="extract-error">⛔ 已取消：抽取数据不是当天，未下单</div>';
+                            return;
+                        }
                     }
                     const divider = sections.length > 1
                         ? '<hr style="border:none;border-top:1px dashed #d6e9ff;margin:16px 0">'
